@@ -6,47 +6,60 @@ Run with:  python expense_tracker.py
 """
 
 import csv
+import math
 from datetime import datetime
 
 FILE_NAME = "expenses.csv"
 
 
-def load_expenses():
+def load_expenses(file_name=FILE_NAME):
     """Read expenses.csv and return a list of dictionaries."""
     expenses = []
     try:
-        with open(FILE_NAME, newline="", encoding="utf-8") as file:
+        with open(file_name, newline="", encoding="utf-8") as file:
             reader = csv.DictReader(file)
             for row in reader:
                 try:
+                    date_str = datetime.strptime(row["date"].strip(), "%Y-%m-%d").strftime("%Y-%m-%d")
+                    item_str = row["item"].strip()
+                    category_str = row["category"].strip().title()
+                    amount_val = round(float(row["amount"]), 2)
+                    if not item_str or not category_str:
+                        raise ValueError("Empty text")
+                    if math.isnan(amount_val) or not (0 < amount_val < 1000000000):
+                        raise ValueError("Invalid amount")
                     expense = {
-                        "date": row["date"],
-                        "item": row["item"],
-                        "category": row["category"],
-                        "amount": float(row["amount"]),
+                        "date": date_str,
+                        "item": item_str,
+                        "category": category_str,
+                        "amount": amount_val,
                     }
                     expenses.append(expense)
-                except (ValueError, KeyError, TypeError):
-                    print("Skipped a damaged row in", FILE_NAME)
-        print("Loaded", len(expenses), "expense(s) from", FILE_NAME + ".")
+                except (ValueError, KeyError, TypeError, AttributeError):
+                    print("Skipped a damaged row in", file_name)
+        print("Loaded", len(expenses), "expense(s) from", file_name + ".")
     except FileNotFoundError:
         # First run: the file does not exist yet, so start with an empty list
-        print(FILE_NAME, "not found. Starting with an empty list.")
+        print(file_name, "not found. Starting with an empty list.")
     return expenses
 
 
-def save_expenses(expenses):
+def save_expenses(expenses, file_name=FILE_NAME):
     """Write the header and all expenses to expenses.csv."""
     try:
-        with open(FILE_NAME, "w", newline="", encoding="utf-8") as file:
+        with open(file_name, "w", newline="", encoding="utf-8") as file:
             writer = csv.writer(file)
             writer.writerow(["date", "item", "category", "amount"])
             for expense in expenses:
-                writer.writerow([expense["date"], expense["item"],
-                                 expense["category"], f"{expense['amount']:.2f}"])
+                writer.writerow([
+                    expense["date"],
+                    expense["item"],
+                    expense["category"],
+                    f"{expense['amount']:.2f}",
+                ])
         return True
     except PermissionError:
-        print("Could not save. Close", FILE_NAME, "if it is open in another program.")
+        print("Could not save. Close", file_name, "if it is open in another program.")
         return False
 
 
@@ -91,18 +104,26 @@ def unique_categories(expenses):
     return set(expense["category"] for expense in expenses)
 
 
-def add_expense(expenses):
-    """Ask for one expense, add it to the list and save the file."""
+def add_expense(expenses, file_name=FILE_NAME):
+    """Ask for one expense, save to CSV first, and add to list only if save succeeds."""
     print("\n--- Add Expense ---")
     date = ask_date()
     item = ask_text("Item: ")
     category = ask_text("Category: ").title()
     amount = ask_amount()
 
-    expenses.append({"date": date, "item": item,
-                     "category": category, "amount": amount})
-    if save_expenses(expenses):
+    new_expense = {
+        "date": date,
+        "item": item,
+        "category": category,
+        "amount": amount,
+    }
+
+    if save_expenses(expenses + [new_expense], file_name=file_name):
+        expenses.append(new_expense)
         print("Expense added and saved.")
+    else:
+        print("Expense was not added because saving failed.")
 
 
 def show_all(expenses):
